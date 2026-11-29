@@ -38,4 +38,4 @@ Pull requests with unsigned commits cannot be merged.
 
 ## License
 
-By contributing, you agree that your contributions are licensed under the [GNU Affero General Public License v3.0](LICENSE), the same license as the rest of Ozi.
+By contributing, you agree that your contributions are licensed under the [Apache License 2.0](LICENSE), the same license as the rest of Ozi.
