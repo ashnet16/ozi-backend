@@ -4,6 +4,10 @@ All notable changes to ozi-backend are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Changed
+
+- Relicensed from AGPL-3.0-only to Apache-2.0. Earlier versions remain available under the licenses they were released under.
+
 ### Added
 
 - Support for cast deletes (`CAST_REMOVE`) and reaction removes (`REACTION_REMOVE`). The poller publishes cast removes to `farcaster.events.add` and reaction removes to `farcaster.events.other` instead of the dead-letter topic. The analytics consumer records each removed message in a new `removed_messages` table and keeps the original rows; new views `api.live_casts`, `api.live_comments` and `api.live_reactions` leave removed rows out. The embedder deletes a removed cast's point from Qdrant. Every handled message now carries a `removed` field listing the messages its merge displaced. (#29)

@@ -412,6 +412,6 @@ Contributions are welcome. Every commit must be signed off under the [Developer 
 
 Copyright (c) 2025 Ozi Labs LLC.
 
-Ozi is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only). You can use, modify and redistribute it. If you distribute a modified version, or run one as a service that other people use over a network, you must make your modified source code available to those users under the same license.
+Ozi is licensed under the [Apache License 2.0](LICENSE) (Apache-2.0). You can use, modify and redistribute it, including in commercial and closed-source products, as long as you keep the copyright and license notices and mark files you changed. The license also grants you a license to any patents contributors hold on their contributions.
 
-Versions released before this change remain available under the MIT License.
+Earlier versions remain available under the licenses they were released under: AGPL-3.0-only for the versions just before this change, and the MIT License before that.
