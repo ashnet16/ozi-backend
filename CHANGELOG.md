@@ -6,6 +6,7 @@ All notable changes to ozi-backend are recorded here. The format follows [Keep a
 
 ### Changed
 
+- Upgraded every dependency with a known vulnerability, so the CI `pip-audit` scan passes: kafka-python 2.3.2, orjson 3.13.0, qdrant-client 1.20.0 (search now calls `query_points`, which replaced `search`), torch 2.15.0, transformers 5.27.0, sentence-transformers 6.3.0, FastAPI 0.166.0 with pydantic 2.14.4, aiohttp 3.14.5 and python-dotenv 1.2.4. The consumers, poller and API images now use Python 3.11 and upgrade pip and setuptools. The e5 embeddings are unchanged (cosine similarity 1.000000 with the old versions), so existing Qdrant vectors stay valid.
 - Relicensed from AGPL-3.0-only to Apache-2.0. Earlier versions remain available under the licenses they were released under.
 
 ### Added
