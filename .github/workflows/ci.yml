@@ -22,14 +22,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Poetry first, so setup-python can cache its virtualenv by poetry.lock.
-      # 2.1.2 is the version that generated poetry.lock.
-      - run: pipx install poetry==2.1.2
-
       - uses: actions/setup-python@v7
+        id: python
         with:
           python-version: "3.11"
-          cache: poetry
+
+      # Installed with the Python above, not the runner's default one, which is
+      # newer than pyproject.toml allows. 2.1.2 generated poetry.lock.
+      - run: pipx install --python "${{ steps.python.outputs.python-path }}" poetry==2.1.2
+
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/pypoetry
+          key: poetry-${{ runner.os }}-py${{ steps.python.outputs.python-version }}-${{ hashFiles('poetry.lock') }}
 
       - run: poetry install --only dev --no-interaction
 
@@ -47,7 +52,8 @@ jobs:
 
       # `make test` creates .venv with uv, installs tests/requirements.txt,
       # and compiles the protos from a Snapchain clone the first time.
-      - uses: astral-sh/setup-uv@v10
+      # setup-uv publishes no major-version tags (v10), only full versions.
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: tests/requirements.txt
@@ -81,20 +87,21 @@ jobs:
           cache-to: type=gha,scope=${{ matrix.service }},mode=max
 
       # Audits everything installed in the image, dependencies of dependencies
-      # included. Known vulnerabilities are reported as a warning and in the
-      # job summary but do not fail the build, until the pinned versions are
-      # upgraded.
+      # included, and fails on any known vulnerability. The findings are in the
+      # log and the job summary.
       - name: Vulnerability scan (pip-audit)
         run: |
           set +e
           report=$(docker run --rm --entrypoint sh ozi-${{ matrix.service }}:ci -c \
-            'pip install --quiet --disable-pip-version-check pip-audit==2.10.1 >&2 && pip-audit --format markdown --progress-spinner off')
+            'pip install --quiet --disable-pip-version-check --root-user-action=ignore pip-audit==2.10.1 >&2 && pip-audit --format markdown --progress-spinner off --desc on')
           status=$?
+          echo "$report"
           {
             echo "## pip-audit: ${{ matrix.service }} image"
             echo
             echo "${report:-No known vulnerabilities.}"
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$status" -ne 0 ]; then
-            echo "::warning title=pip-audit (${{ matrix.service }})::Known vulnerabilities in the ${{ matrix.service }} image. See the job summary."
+            echo "::error title=pip-audit (${{ matrix.service }})::Known vulnerabilities in the ${{ matrix.service }} image. See the job summary."
           fi
+          exit "$status"

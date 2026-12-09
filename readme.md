@@ -374,7 +374,9 @@ make type-check   # mypy, once per service
 
 - **Lint and type-check:** `make lint` and `make type-check`, with the tool versions in `poetry.lock`.
 - **Tests:** `make test`.
-- **Build images:** each service's Dockerfile, then a `pip-audit` scan of the packages in the image. Known vulnerabilities show as a warning and in the job summary, but do not fail the build.
+- **Build images:** each service's Dockerfile, then a `pip-audit` scan of every package installed in the image. Any known vulnerability fails the job; the findings are in its log and summary.
+
+All six jobs are required checks on `main`.
 
 ### Troubleshooting
 
