@@ -20,13 +20,13 @@ async def search_vector(request):
 
     filter_obj = Filter(must=filters) if filters else None
 
-    results = client.search(
+    results = client.query_points(
         collection_name=collection_name,
-        query_vector=query_vector,
+        query=query_vector,
         limit=request.n_results,
         query_filter=filter_obj,
         with_payload=True,
-    )
+    ).points
 
     async def event_generator():
         for hit in results:
