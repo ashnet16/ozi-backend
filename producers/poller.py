@@ -105,7 +105,9 @@ class SnapchainGRPCPoller(Poller):
         logger.info("Starting Snapchain gRPC Poller...")
         for event in self.poll():
             try:
-                transformed_event, topic = FarcasterMessageTransformer(event).transform()
+                transformed_event, topic = FarcasterMessageTransformer(
+                    event
+                ).transform()
                 print(transformed_event)
                 self.publish(transformed_event, topic)
             except Exception as e:

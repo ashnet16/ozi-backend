@@ -21,7 +21,12 @@ from table_queries import (
 )
 
 from consumers.base import Consumer
-from consumers.config import ANALYTICS_TOPIC, BATCH_SIZE, EMBEDDER_TOPIC, FLUSH_INTERVAL_MS
+from consumers.config import (
+    ANALYTICS_TOPIC,
+    BATCH_SIZE,
+    EMBEDDER_TOPIC,
+    FLUSH_INTERVAL_MS,
+)
 from consumers.utils import farcaster_ts_to_datetime, to_hex
 
 logger = logging.getLogger(__name__)
@@ -35,6 +40,7 @@ REMOVAL_REASONS = {
     "CAST_ADD": "replaced",
     "REACTION_ADD": "replaced",
 }
+
 
 class KafkaAnalyticsConsumer(Consumer):
     def __init__(
@@ -103,7 +109,9 @@ class KafkaAnalyticsConsumer(Consumer):
         role = os.getenv("OZI_QUERY_USER", "ozi_query")
         try:
             with self.conn.cursor() as cur:
-                for statement in create_query_role(role, os.getenv("OZI_QUERY_PASSWORD")):
+                for statement in create_query_role(
+                    role, os.getenv("OZI_QUERY_PASSWORD")
+                ):
                     cur.execute(statement)
             logger.info("Query role %s ready.", role)
         except Exception as e:
@@ -159,12 +167,23 @@ class KafkaAnalyticsConsumer(Consumer):
         for m in msg.get("removed", []):
             h = to_hex(m.get("hash", ""))
             if h:
-                removed[h] = (m.get("message_type") or None, int(m.get("fid") or 0) or fid)
+                removed[h] = (
+                    m.get("message_type") or None,
+                    int(m.get("fid") or 0) or fid,
+                )
         if event_type == "REACTION_REMOVE" and not removed and removed_by:
             removed[removed_by] = ("REACTION_ADD", fid)
 
         return [
-            (h, message_type, author, reason, removed_by, removed_at, datetime.now(timezone.utc))
+            (
+                h,
+                message_type,
+                author,
+                reason,
+                removed_by,
+                removed_at,
+                datetime.now(timezone.utc),
+            )
             for h, (message_type, author) in removed.items()
         ]
 

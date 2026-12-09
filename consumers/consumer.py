@@ -27,12 +27,14 @@ logging.basicConfig(level=logging.INFO)
 
 URL_REGEX = re.compile(r"http\S+|www\.\S+")
 
+
 def normalize_cast(text):
     if not text:
         return ""
     text = emoji.demojize(text, delimiters=(":", ":"))
     text = re.sub(URL_REGEX, "", text)
     return text.strip().lower()
+
 
 def point_id(message_hash_hex):
     """Qdrant point id of a cast. Derived from the hash, so a replayed cast
@@ -67,9 +69,12 @@ def set_defaults(record):
             safe_record[k] = str(v)
     return safe_record
 
+
 class KafkaEmbedConsumer(Consumer):
     def __init__(self, embedder_hosts, topics, group_id="ozi-embed-consumer-group"):
-        super().__init__(end_point=embedder_hosts[0], topics=topics, consumer_group=group_id)
+        super().__init__(
+            end_point=embedder_hosts[0], topics=topics, consumer_group=group_id
+        )
 
         self.consumer = KafkaConsumer(
             *self.topics,
@@ -236,7 +241,10 @@ class KafkaEmbedConsumer(Consumer):
             for message in self.consumer:
                 try:
                     buffer.append(message.value)
-                    if len(buffer) >= BATCH_SIZE or time.monotonic() - last_flush >= interval:
+                    if (
+                        len(buffer) >= BATCH_SIZE
+                        or time.monotonic() - last_flush >= interval
+                    ):
                         buffer = self.flush(buffer)
                         last_flush = time.monotonic()
                 except KafkaError as e:

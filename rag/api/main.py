@@ -1,6 +1,7 @@
 import json
 import os
 import time
+from typing import Optional
 from urllib.parse import quote
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,7 +10,11 @@ import psycopg2
 import asyncpg
 from pydantic import BaseModel
 from api.services.search import search_vector
-from api.utils.llm_prompts import classify_prompt, sql_generation_prompt, summarization_prompt
+from api.utils.llm_prompts import (
+    classify_prompt,
+    sql_generation_prompt,
+    summarization_prompt,
+)
 from api.utils.sql_formatter import clean_llm_sql, clean_sql
 from api.utils.sql_validator import validate_safe_sql
 from llm.chatgpt.connection import ChatGPTConnectionInfo
@@ -19,12 +24,14 @@ from redis.asyncio import Redis
 
 logger = logging.getLogger(__name__)
 
+
 class QueryRequest(BaseModel):
     query: str
     n_results: int = 1500
     min_score: float = 0.5
     fid: str
     search_mode: str
+
 
 app = FastAPI()
 
@@ -36,13 +43,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-redis = None
-pg_pool = None
+# Both are set in startup(), before any request is served.
+redis: Redis = None  # type: ignore[assignment]
+pg_pool: asyncpg.Pool = None  # type: ignore[assignment]
+
 
 @app.on_event("startup")
 async def startup():
     global redis, pg_pool
-    redis = Redis.from_url(os.getenv("REDIS_URL", "redis://redis:6379"), decode_responses=True)
+    redis = Redis.from_url(
+        os.getenv("REDIS_URL", "redis://redis:6379"), decode_responses=True
+    )
 
     pg_pool = await asyncpg.create_pool(
         user=os.environ["POSTGRES_USER"],
@@ -55,6 +66,7 @@ async def startup():
     )
 
     await ensure_tables()
+
 
 @app.on_event("shutdown")
 async def shutdown():
@@ -98,6 +110,7 @@ def query_cursor():
         query_conn.autocommit = True
     return query_conn.cursor()
 
+
 @app.get("/health")
 def health_check():
     try:
@@ -106,9 +119,11 @@ def health_check():
     except Exception as e:
         return {"status": "error", "details": str(e)}
 
+
 async def ensure_tables():
     async with pg_pool.acquire() as conn:
-        await conn.execute("""
+        await conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS query_logs (
                 id SERIAL PRIMARY KEY,
                 fid TEXT,
@@ -120,29 +135,34 @@ async def ensure_tables():
                 search_mode TEXT,
                 created_at TIMESTAMPTZ DEFAULT NOW()
             );
-        """)
+        """
+        )
         await conn.execute(
             "ALTER TABLE query_logs ADD COLUMN IF NOT EXISTS search_mode TEXT;"
         )
-        await conn.execute("""
+        await conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS users (
                 fid TEXT PRIMARY KEY,
                 general_quota INT DEFAULT 20,
                 deep_quota INT DEFAULT 10,
                 created_at TIMESTAMPTZ DEFAULT NOW()
             );
-        """)
+        """
+        )
         await conn.execute(
             "ALTER TABLE users DROP COLUMN IF EXISTS signer_uuid, DROP COLUMN IF EXISTS network_quota;"
         )
-        await conn.execute("""
+        await conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS logins (
                 id SERIAL PRIMARY KEY,
                 fid TEXT NOT NULL,
                 login_time TIMESTAMPTZ DEFAULT NOW(),
                 FOREIGN KEY (fid) REFERENCES users(fid)
             );
-        """)
+        """
+        )
     logger.info("All necessary tables ensured.")
 
 
@@ -155,11 +175,16 @@ def enforce_quota(fid, quota_type):
         return False, "User not found or not authenticated."
     if row[0] <= 0:
         return False, f"{quota_type.capitalize()} quota exceeded."
-    cur.execute(f"UPDATE users SET {quota_type}_quota = {quota_type}_quota - 1 WHERE fid = %s;", (fid,))
+    cur.execute(
+        f"UPDATE users SET {quota_type}_quota = {quota_type}_quota - 1 WHERE fid = %s;",
+        (fid,),
+    )
     return True, None
 
 
-def log_query(fid, query, classification, sql_code, response, start_time, search_mode=None):
+def log_query(
+    fid, query, classification, sql_code, response, start_time, search_mode=None
+):
     response_time_ms = int((time.time() - start_time) * 1000)
     cur.execute(
         "INSERT INTO query_logs (fid, query, classification, sql_query, response_time_ms, response, search_mode) VALUES (%s, %s, %s, %s, %s, %s, %s);",
@@ -173,6 +198,7 @@ def log_query(fid, query, classification, sql_code, response, start_time, search
             search_mode,
         ),
     )
+
 
 @app.post("/search")
 async def search_router(request: QueryRequest):
@@ -191,7 +217,9 @@ async def search_router(request: QueryRequest):
     if not allowed:
         return JSONResponse(status_code=403, content={"error": error})
 
-    classification = (await llm_client.ask(classify_prompt(request.query))).strip().lower()
+    classification = (
+        (await llm_client.ask(classify_prompt(request.query))).strip().lower()
+    )
     intents = [c.strip() for c in classification.split(",")]
     response = {"query": request.query, "classification": intents}
     sql_code_for_log = None
@@ -203,22 +231,24 @@ async def search_router(request: QueryRequest):
             hit = json.loads(line)
             if hit.get("payload", {}).get("text"):
                 top_texts.append(hit["payload"]["text"])
-        summary = await llm_client.summarize(request.query, top_texts[:request.n_results]) if top_texts else "No relevant casts found to summarize."
+        summary = (
+            await llm_client.summarize(request.query, top_texts[: request.n_results])
+            if top_texts
+            else "No relevant casts found to summarize."
+        )
         response["summary"] = summary
         response["semantic_results"] = top_texts
 
     if "analytic" in intents:
         sql_prompt = sql_generation_prompt(
-            request.query,
-            fid=request.fid,
-            mode=request.search_mode
+            request.query, fid=request.fid, mode=request.search_mode
         )
         sql_code = clean_sql(clean_llm_sql(await llm_client.ask(sql_prompt)))
         validate_safe_sql(sql_code)
         sql_code_for_log = sql_code
         with query_cursor() as query_cur:
             query_cur.execute(sql_code)
-            short_results = query_cur.fetchall()[:request.n_results]
+            short_results = query_cur.fetchall()[: request.n_results]
         flat_rows = [", ".join(map(str, row)) for row in short_results]
         summary = await llm_client.ask(summarization_prompt(request.query, flat_rows))
         sql_encoded = quote(sql_code)
@@ -227,7 +257,15 @@ async def search_router(request: QueryRequest):
         response["sql_summary"] = summary.strip()
         response["full_results_link"] = f"/query?sql={sql_encoded}"
 
-    log_query(fid, request.query, intents, sql_code_for_log, response, start, request.search_mode)
+    log_query(
+        fid,
+        request.query,
+        intents,
+        sql_code_for_log,
+        response,
+        start,
+        request.search_mode,
+    )
 
     await redis.set(cache_key, json.dumps(response), ex=3600)
     return response
@@ -247,30 +285,40 @@ async def auth_user(request: Request):
             async with conn.transaction():
                 await conn.execute(
                     "INSERT INTO users (fid) VALUES ($1) ON CONFLICT (fid) DO NOTHING;",
-                    fid
+                    fid,
                 )
 
                 await conn.execute("INSERT INTO logins (fid) VALUES ($1);", fid)
 
-                row = await conn.fetchrow("""
+                row = await conn.fetchrow(
+                    """
                     SELECT general_quota, deep_quota
                     FROM users
                     WHERE fid = $1;
-                """, fid)
+                """,
+                    fid,
+                )
                 general_quota = row["general_quota"]
                 deep_quota = row["deep_quota"]
 
                 login_count = await conn.fetchval(
-                    "SELECT COUNT(*) FROM logins WHERE fid = $1;", fid)
+                    "SELECT COUNT(*) FROM logins WHERE fid = $1;", fid
+                )
 
                 total_query_count = await conn.fetchval(
-                    "SELECT COUNT(*) FROM query_logs WHERE fid = $1;", fid)
+                    "SELECT COUNT(*) FROM query_logs WHERE fid = $1;", fid
+                )
 
-                counts = dict(await conn.fetch("""
+                counts = dict(
+                    await conn.fetch(
+                        """
                     SELECT search_mode, COUNT(*) FROM query_logs
                     WHERE fid = $1
                     GROUP BY search_mode;
-                """, fid))
+                """,
+                        fid,
+                    )
+                )
                 general_count = counts.get("general", 0)
                 deep_count = counts.get("deep", 0)
 
@@ -286,15 +334,16 @@ async def auth_user(request: Request):
             "deep_quota_exceeded": deep_quota <= deep_count,
             "general_quota_remaining": general_quota - general_count,
             "deep_quota_remaining": deep_quota - deep_count,
-            "status": "authenticated"
+            "status": "authenticated",
         }
 
     except Exception as e:
         logger.exception(f"/auth error: {e}")
         return JSONResponse(status_code=500, content={"error": str(e)})
 
+
 @app.get("/query")
-async def query_full(sql: str, fid: str = None):
+async def query_full(sql: str, fid: Optional[str] = None):
     start = time.time()
     allowed, error = enforce_quota(fid, "general")
     if not allowed:
@@ -306,12 +355,23 @@ async def query_full(sql: str, fid: str = None):
         rows = query_cur.fetchall()
         columns = [desc[0] for desc in query_cur.description]
     results = [dict(zip(columns, row)) for row in rows]
-    log_query(fid, sql_code, [], sql_code, json.loads(json.dumps({"results": results}, default=str)), start)
+    log_query(
+        fid,
+        sql_code,
+        [],
+        sql_code,
+        json.loads(json.dumps({"results": results}, default=str)),
+        start,
+    )
     return {"results": results}
+
 
 @app.get("/queries")
 def list_queries(limit: int = 100):
-    cur.execute("SELECT id, query, classification, sql_query, created_at FROM query_logs ORDER BY created_at DESC LIMIT %s;", (limit,))
+    cur.execute(
+        "SELECT id, query, classification, sql_query, created_at FROM query_logs ORDER BY created_at DESC LIMIT %s;",
+        (limit,),
+    )
     rows = cur.fetchall()
     columns = [desc[0] for desc in cur.description]
     return {"recent_queries": [dict(zip(columns, row)) for row in rows]}

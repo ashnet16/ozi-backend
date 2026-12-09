@@ -9,7 +9,9 @@ format:
 	poetry run black consumers producers rag analytics
 	poetry run isort consumers producers rag analytics
 
+# black --check and flake8 (settings in .flake8). CI runs this and type-check.
 lint:
+	poetry run black --check consumers producers rag analytics
 	poetry run flake8 consumers producers rag analytics
 
 # Runs every test in tests/ without Docker. Creates .venv (Python 3.11, via uv),
@@ -27,8 +29,15 @@ test-setup: $(TEST_PYTHON) proto-local
 $(TEST_PYTHON):
 	uv venv --python 3.11 $(TEST_VENV)
 
+# One mypy run per service, from its own directory: each image puts its service
+# at the import root, and the services reuse module names (config, base).
+# The poller is checked through poller.py, since producers/ is also a package.
+MYPY=poetry run mypy
 type-check:
-	poetry run mypy .
+	cd producers && $(MYPY) poller.py
+	cd analytics && MYPYPATH=.. $(MYPY) .
+	cd consumers && $(MYPY) .
+	cd rag && $(MYPY) --explicit-package-bases .
 
 check: format lint type-check
 

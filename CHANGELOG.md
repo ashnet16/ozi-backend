@@ -10,6 +10,7 @@ All notable changes to ozi-backend are recorded here. The format follows [Keep a
 
 ### Added
 
+- Continuous integration (`.github/workflows/ci.yml`): lint, type-check, tests and a build of each image, with a `pip-audit` scan, on every pull request and push to `main`. `make lint` now also runs `black --check`, and `make type-check` checks each service separately. flake8 now reads its settings from `.flake8`, since it ignored the ones in `pyproject.toml`. Existing code was formatted with black and its type errors fixed. (#25)
 - Support for cast deletes (`CAST_REMOVE`) and reaction removes (`REACTION_REMOVE`). The poller publishes cast removes to `farcaster.events.add` and reaction removes to `farcaster.events.other` instead of the dead-letter topic. The analytics consumer records each removed message in a new `removed_messages` table and keeps the original rows; new views `api.live_casts`, `api.live_comments` and `api.live_reactions` leave removed rows out. The embedder deletes a removed cast's point from Qdrant. Every handled message now carries a `removed` field listing the messages its merge displaced. (#29)
 - The API runs generated and `/query` SQL as a read-only role, `ozi_query`, that can read only the `live_*` views. Set `OZI_QUERY_PASSWORD` in `.env`.
 - Poller messages are keyed by fid, so each author's messages stay in order within a partition.

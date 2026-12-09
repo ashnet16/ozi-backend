@@ -1,6 +1,7 @@
 from typing import List
 import emoji
 
+
 def format_as_markdown(
     query: str,
     classification: List[str],
@@ -14,7 +15,7 @@ def format_as_markdown(
     parts = [
         f"**Query:** {query.strip()}",
         f"**Classification:** {', '.join(classification).strip()}",
-        "---"
+        "---",
     ]
 
     if semantic_summary:
@@ -25,7 +26,7 @@ def format_as_markdown(
         parts.append("---\n\n### Top Casts")
         for cast in top_casts:
             for line in cast.strip().splitlines():
-                line = emoji.emojize(line.strip(), language='alias')
+                line = emoji.emojize(line.strip(), language="alias")
                 if line:
                     parts.append(f"- _{line}_")
 

@@ -1,3 +1,6 @@
+from typing import Optional
+
+
 def classify_prompt(user_query: str) -> str:
     return f"""
 You are a classifier for a Farcaster search engine.
@@ -22,7 +25,9 @@ User query: "{user_query}"
 """.strip()
 
 
-def sql_generation_prompt(user_query: str, fid: str = None, mode: str = "general") -> str:
+def sql_generation_prompt(
+    user_query: str, fid: Optional[str] = None, mode: str = "general"
+) -> str:
     user_filter = (
         f"\n\nNote: The user is asking about **their own casts**. You must filter all queries by `fid = {fid}` if using `live_casts`, or `target_fid = {fid}` / `parent_fid = {fid}` if using `live_reactions` or `live_comments`. "
         if fid and mode == "general"
@@ -92,7 +97,6 @@ Guidelines:
 
 User question: {user_query}
 """.strip()
-
 
 
 def summarization_prompt(user_query: str, flat_results: list[str]) -> str:

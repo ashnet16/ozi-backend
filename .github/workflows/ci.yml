@@ -1,0 +1,100 @@
+# Lint, type-check, tests and image builds for every pull request and every
+# push to main. Each job runs the same make target you would run locally.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its run still in progress.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint and type-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Poetry first, so setup-python can cache its virtualenv by poetry.lock.
+      # 2.1.2 is the version that generated poetry.lock.
+      - run: pipx install poetry==2.1.2
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: poetry
+
+      - run: poetry install --only dev --no-interaction
+
+      - name: black and flake8
+        run: make lint
+
+      - name: mypy
+        run: make type-check
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # `make test` creates .venv with uv, installs tests/requirements.txt,
+      # and compiles the protos from a Snapchain clone the first time.
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+          cache-dependency-glob: tests/requirements.txt
+
+      - run: make test
+
+  images:
+    name: Build ${{ matrix.service }} image
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [analytics, consumers, producers, rag]
+    steps:
+      - uses: actions/checkout@v7
+
+      # The poller image compiles the .proto files copied from Snapchain.
+      - if: matrix.service == 'producers'
+        run: make proto
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.service }}/Dockerfile
+          tags: ozi-${{ matrix.service }}:ci
+          load: true
+          push: false
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,scope=${{ matrix.service }},mode=max
+
+      # Audits everything installed in the image, dependencies of dependencies
+      # included. Known vulnerabilities are reported as a warning and in the
+      # job summary but do not fail the build, until the pinned versions are
+      # upgraded.
+      - name: Vulnerability scan (pip-audit)
+        run: |
+          set +e
+          report=$(docker run --rm --entrypoint sh ozi-${{ matrix.service }}:ci -c \
+            'pip install --quiet --disable-pip-version-check pip-audit==2.10.1 >&2 && pip-audit --format markdown --progress-spinner off')
+          status=$?
+          {
+            echo "## pip-audit: ${{ matrix.service }} image"
+            echo
+            echo "${report:-No known vulnerabilities.}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            echo "::warning title=pip-audit (${{ matrix.service }})::Known vulnerabilities in the ${{ matrix.service }} image. See the job summary."
+          fi
