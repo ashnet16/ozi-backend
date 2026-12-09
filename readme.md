@@ -364,9 +364,19 @@ These run on the host and need [Poetry](https://python-poetry.org/) (`poetry ins
 
 ```bash
 make format       # black and isort
-make lint         # flake8
-make type-check   # mypy
+make lint         # black --check and flake8
+make type-check   # mypy, once per service
 ```
+
+### Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request and every push to `main`:
+
+- **Lint and type-check:** `make lint` and `make type-check`, with the tool versions in `poetry.lock`.
+- **Tests:** `make test`.
+- **Build images:** each service's Dockerfile, then a `pip-audit` scan of every package installed in the image. Any known vulnerability fails the job; the findings are in its log and summary.
+
+All six jobs are required checks on `main`.
 
 ### Troubleshooting
 

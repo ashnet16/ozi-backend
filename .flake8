@@ -1,0 +1,6 @@
+# flake8 does not read pyproject.toml, so its settings live here.
+# Line length is left to black; E203 and W503 are styles black produces.
+[flake8]
+max-line-length = 9999
+extend-ignore = E203, W503, E501
+exclude = proto/

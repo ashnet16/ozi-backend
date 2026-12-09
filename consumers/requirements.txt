@@ -1,8 +1,8 @@
-kafka-python==2.0.2
+kafka-python==2.3.2
 emoji==2.14.1
-qdrant-client==1.4.0
-sentence-transformers==2.3.1
-transformers==4.39.3
-torch==2.1.2
+qdrant-client==1.20.0
+sentence-transformers==6.3.0
+transformers==5.27.0
+torch==2.15.0
 numpy==1.26.4
-orjson==3.9.15
+orjson==3.13.0

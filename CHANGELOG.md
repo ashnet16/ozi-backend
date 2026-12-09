@@ -6,10 +6,12 @@ All notable changes to ozi-backend are recorded here. The format follows [Keep a
 
 ### Changed
 
+- Upgraded every dependency with a known vulnerability, so the CI `pip-audit` scan passes: kafka-python 2.3.2, orjson 3.13.0, qdrant-client 1.20.0 (search now calls `query_points`, which replaced `search`), torch 2.15.0, transformers 5.27.0, sentence-transformers 6.3.0, FastAPI 0.166.0 with pydantic 2.14.4, aiohttp 3.14.5 and python-dotenv 1.2.4. The consumers, poller and API images now use Python 3.11 and upgrade pip and setuptools. The e5 embeddings are unchanged (cosine similarity 1.000000 with the old versions), so existing Qdrant vectors stay valid.
 - Relicensed from AGPL-3.0-only to Apache-2.0. Earlier versions remain available under the licenses they were released under.
 
 ### Added
 
+- Continuous integration (`.github/workflows/ci.yml`): lint, type-check, tests and a build of each image, with a `pip-audit` scan that fails on any known vulnerability, on every pull request and push to `main`. `make lint` now also runs `black --check`, and `make type-check` checks each service separately. flake8 now reads its settings from `.flake8`, since it ignored the ones in `pyproject.toml`. Existing code was formatted with black and its type errors fixed. (#25)
 - Support for cast deletes (`CAST_REMOVE`) and reaction removes (`REACTION_REMOVE`). The poller publishes cast removes to `farcaster.events.add` and reaction removes to `farcaster.events.other` instead of the dead-letter topic. The analytics consumer records each removed message in a new `removed_messages` table and keeps the original rows; new views `api.live_casts`, `api.live_comments` and `api.live_reactions` leave removed rows out. The embedder deletes a removed cast's point from Qdrant. Every handled message now carries a `removed` field listing the messages its merge displaced. (#29)
 - The API runs generated and `/query` SQL as a read-only role, `ozi_query`, that can read only the `live_*` views. Set `OZI_QUERY_PASSWORD` in `.env`.
 - Poller messages are keyed by fid, so each author's messages stay in order within a partition.

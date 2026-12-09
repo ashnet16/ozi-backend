@@ -12,16 +12,67 @@ DANGEROUS_KEYWORDS = [
 ]
 
 ALLOWED_FUNCTIONS = {
-    "COUNT", "ROUND", "SUM", "AVG", "MIN", "MAX", "ILIKE", "LOWER", "UPPER", "LENGTH", "TRIM", "SUBSTRING",
-    "COALESCE", "NULLIF", "CASE", "CAST", "ROW_NUMBER", "RANK", "DENSE_RANK", "NTILE","LAG", "LEAD", "FIRST_VALUE", "LAST_VALUE",
-    "NOW", "DATE_PART", "EXTRACT", "TO_CHAR", "CURRENT_DATE", "CURRENT_TIMESTAMP", "AGE",
+    "COUNT",
+    "ROUND",
+    "SUM",
+    "AVG",
+    "MIN",
+    "MAX",
+    "ILIKE",
+    "LOWER",
+    "UPPER",
+    "LENGTH",
+    "TRIM",
+    "SUBSTRING",
+    "COALESCE",
+    "NULLIF",
+    "CASE",
+    "CAST",
+    "ROW_NUMBER",
+    "RANK",
+    "DENSE_RANK",
+    "NTILE",
+    "LAG",
+    "LEAD",
+    "FIRST_VALUE",
+    "LAST_VALUE",
+    "NOW",
+    "DATE_PART",
+    "EXTRACT",
+    "TO_CHAR",
+    "CURRENT_DATE",
+    "CURRENT_TIMESTAMP",
+    "AGE",
 }
 
 # SQL keywords that are legitimately followed by "(" but are not function calls.
 ALLOWED_KEYWORDS = {
-    "IN", "OVER", "AS", "AND", "OR", "NOT", "FROM", "JOIN", "ON", "WHERE", "EXISTS",
-    "ANY", "ALL", "FILTER", "USING", "UNION", "INTERSECT", "EXCEPT", "HAVING", "BY",
-    "WHEN", "THEN", "ELSE", "SELECT", "DISTINCT", "INTERVAL",
+    "IN",
+    "OVER",
+    "AS",
+    "AND",
+    "OR",
+    "NOT",
+    "FROM",
+    "JOIN",
+    "ON",
+    "WHERE",
+    "EXISTS",
+    "ANY",
+    "ALL",
+    "FILTER",
+    "USING",
+    "UNION",
+    "INTERSECT",
+    "EXCEPT",
+    "HAVING",
+    "BY",
+    "WHEN",
+    "THEN",
+    "ELSE",
+    "SELECT",
+    "DISTINCT",
+    "INTERVAL",
 }
 
 
@@ -45,4 +96,6 @@ def validate_safe_sql(sql_query: str) -> None:
 
     disallowed = used_functions - ALLOWED_FUNCTIONS - ALLOWED_KEYWORDS
     if disallowed:
-        raise ValueError(f"Unsafe SQL: uses disallowed functions: {', '.join(sorted(disallowed))}")
+        raise ValueError(
+            f"Unsafe SQL: uses disallowed functions: {', '.join(sorted(disallowed))}"
+        )

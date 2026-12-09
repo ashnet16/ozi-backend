@@ -9,6 +9,7 @@ client = QdrantClient(host="qdrant", port=6333)
 embed_model = SentenceTransformer("intfloat/multilingual-e5-base")
 collection_name = "farcaster_casts"
 
+
 async def search_vector(request):
     query_vector = embed_model.encode(request.query).tolist()
 
@@ -17,16 +18,15 @@ async def search_vector(request):
     if request.search_mode == "general" and request.fid:
         filters.append(FieldCondition(key="fid", match=MatchValue(value=request.fid)))
 
-
     filter_obj = Filter(must=filters) if filters else None
 
-    results = client.search(
+    results = client.query_points(
         collection_name=collection_name,
-        query_vector=query_vector,
+        query=query_vector,
         limit=request.n_results,
         query_filter=filter_obj,
         with_payload=True,
-    )
+    ).points
 
     async def event_generator():
         for hit in results:
