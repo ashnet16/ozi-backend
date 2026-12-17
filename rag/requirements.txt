@@ -8,7 +8,6 @@ aiohttp==3.14.5
 httpx==0.27.0
 kafka-python==2.3.2
 langdetect==1.0.9
-orjson==3.13.0
 pydantic==2.14.4
 python-dotenv==1.2.4
 pycountry
