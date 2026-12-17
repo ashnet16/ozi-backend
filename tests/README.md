@@ -18,7 +18,6 @@ Snapchain and compiles its protos into `./proto`; later runs reuse them.
 | Analytics consumer → Postgres | real consumer, real Postgres 16 (embedded with `pgserver`) |
 | Semantic consumer → Qdrant | real consumer, real Qdrant client in `:memory:` mode |
 | Embedding model | `fakes.FakeSentenceTransformer`, a bag-of-words embedder |
-| Embeddings endpoint (`EMBED_URL`, `EMBED_MODEL`) | `fakes.FakeEmbeddingServer` on 127.0.0.1, an OpenAI-compatible `/embeddings` serving the same vectors |
 | FastAPI app (`/search`, `/auth`, `/query`, `/health`) | real, including startup and its SQL |
 | OpenAI, Redis | `fakes.FakeLLM`, `fakes.FakeRedis` |
 
