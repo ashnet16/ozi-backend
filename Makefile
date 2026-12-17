@@ -9,9 +9,11 @@ format:
 	poetry run black consumers producers rag analytics
 	poetry run isort consumers producers rag analytics
 
-# black --check and flake8 (settings in .flake8). CI runs this and type-check.
+# black --check, isort --check-only and flake8 (settings in .flake8). CI runs
+# this and type-check.
 lint:
 	poetry run black --check consumers producers rag analytics
+	poetry run isort --check-only consumers producers rag analytics
 	poetry run flake8 consumers producers rag analytics
 
 # Runs every test in tests/ without Docker. Creates .venv (Python 3.11, via uv),

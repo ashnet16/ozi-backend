@@ -1,4 +1,5 @@
 from langdetect import detect
+
 from proto import message_pb2
 
 from .base import MessageHandler, Topic, register

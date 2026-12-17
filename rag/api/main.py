@@ -1,14 +1,12 @@
 import json
+import logging
 import os
 import time
 from typing import Optional
 from urllib.parse import quote
-from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-import psycopg2
+
 import asyncpg
-from pydantic import BaseModel
+import psycopg2
 from api.services.search import search_vector
 from api.utils.llm_prompts import (
     classify_prompt,
@@ -17,9 +15,12 @@ from api.utils.llm_prompts import (
 )
 from api.utils.sql_formatter import clean_llm_sql, clean_sql
 from api.utils.sql_validator import validate_safe_sql
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from llm.chatgpt.connection import ChatGPTConnectionInfo
 from llm.factory import LLMFactory
-import logging
+from pydantic import BaseModel
 from redis.asyncio import Redis
 
 logger = logging.getLogger(__name__)
