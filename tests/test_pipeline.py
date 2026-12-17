@@ -6,9 +6,10 @@ Each test starts from an empty database and an empty Qdrant collection.
 
 from datetime import datetime, timedelta, timezone
 
+import numpy as np
 import pytest
 
-from tests import samples
+from tests import fakes, samples
 
 COLLECTION = "farcaster_casts"
 FARCASTER_EPOCH = datetime(2021, 1, 1, tzinfo=timezone.utc)
@@ -115,6 +116,19 @@ def test_casts_with_text_are_embedded_in_qdrant(ingested):
     assert has_parent - samples.expected_comment_hashes(), "sample has no channel cast"
     for h, payload in payloads.items():
         assert payload["is_comment"] == (h in has_parent)
+
+
+def test_casts_are_stored_with_the_embedding_of_their_text(ingested):
+    """Each Qdrant point carries the vector of its own cast's normalized text."""
+    points, _ = ingested.qdrant.scroll(
+        COLLECTION, limit=1000, with_payload=True, with_vectors=True
+    )
+
+    assert points
+    for point in points:
+        np.testing.assert_allclose(
+            point.vector, fakes.embed_text(point.payload["text"]), atol=1e-5
+        )
 
 
 def test_replaying_the_stream_does_not_duplicate_rows_or_points(ingested):

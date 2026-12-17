@@ -106,31 +106,37 @@ class _FakeConsumer:
 # --------------------------------------------------------------------------- #
 
 
-class FakeSentenceTransformer:
-    """Deterministic bag-of-words embedder with the e5 model's 768 dimensions.
+EMBEDDING_DIM = 768
+
+
+def embed_text(text):
+    """Deterministic bag-of-words embedding with the e5 model's 768 dimensions.
 
     Texts that share words get a high cosine similarity, so semantic search
     returns sensible hits without downloading torch or the real model.
     """
+    vec = np.zeros(EMBEDDING_DIM, dtype=np.float32)
+    for word in re.findall(r"\w+", (text or "").lower()):
+        digest = hashlib.md5(word.encode()).digest()
+        vec[int.from_bytes(digest[:4], "little") % EMBEDDING_DIM] += 1.0
+    if not vec.any():
+        vec[0] = 1.0
+    return vec / np.linalg.norm(vec)
 
-    DIM = 768
+
+class FakeSentenceTransformer:
+    """Stands in for ``sentence_transformers.SentenceTransformer``, embedding
+    with ``embed_text``."""
+
+    DIM = EMBEDDING_DIM
 
     def __init__(self, *_, **__):
         pass
 
-    def _embed(self, text):
-        vec = np.zeros(self.DIM, dtype=np.float32)
-        for word in re.findall(r"\w+", (text or "").lower()):
-            digest = hashlib.md5(word.encode()).digest()
-            vec[int.from_bytes(digest[:4], "little") % self.DIM] += 1.0
-        if not vec.any():
-            vec[0] = 1.0
-        return vec / np.linalg.norm(vec)
-
     def encode(self, sentences, **_):
         if isinstance(sentences, str):
-            return self._embed(sentences)
-        return np.stack([self._embed(s) for s in sentences])
+            return embed_text(sentences)
+        return np.stack([embed_text(s) for s in sentences])
 
 
 # --------------------------------------------------------------------------- #
