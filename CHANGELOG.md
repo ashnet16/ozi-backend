@@ -35,6 +35,7 @@ All notable changes to ozi-backend are recorded here. The format follows [Keep a
 
 ### Removed
 
+- The unused orjson pin in the producers, consumers and API requirements. No code imports it and no other dependency needs it; its 3.13.0 release has four known vulnerabilities (PYSEC-2026-4403 to PYSEC-2026-4406) with no fixed version, which failed the CI `pip-audit` scan.
 - The unused DuckDB setup script (`analytics/init_db.py`). Postgres stores all analytics data.
 - Unused files: `sample_prompt.txt`, `build.py` (the poller image compiles the protos), and the root `requirements.txt` (each service has its own).
 - The `grpc-poll` script entry in `pyproject.toml`, which pointed to a module that does not exist.
