@@ -8,6 +8,7 @@ from base import EventTransformer, KafkaTopic, Poller
 from google.protobuf.json_format import MessageToDict
 from handlers import HANDLERS, Topic
 from kafka import KafkaProducer
+
 from proto import hub_event_pb2, message_pb2, request_response_pb2, rpc_pb2_grpc
 
 SNAPCHAIN_SUBSCRIBE_ENDPOINT = os.getenv(

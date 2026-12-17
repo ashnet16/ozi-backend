@@ -42,6 +42,9 @@ target-version = ['py311']
 
 [tool.isort]
 profile = "black"
+# The compiled protos are gitignored, so whether proto/ exists depends on the
+# checkout; name it here so the order is the same with or without them.
+known_first_party = ["proto"]
 
 [tool.mypy]
 python_version = "3.11"
