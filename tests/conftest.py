@@ -5,6 +5,7 @@ model download. Postgres is a real server (embedded via ``pgserver``, or the one
 in ``OZI_TEST_POSTGRES_URL``); Qdrant is the real client in ``:memory:`` mode.
 """
 
+import atexit
 import os
 import sys
 import tempfile
@@ -16,11 +17,20 @@ import pytest
 
 from tests import fakes
 
-# The semantic consumer and the API load the e5 model when they are imported.
-# Swap in the fake before anything imports them, so torch is never needed.
+# A service that loads the e5 model itself gets the fake, so torch is never
+# needed. Swap it in before anything imports the services.
 sys.modules["sentence_transformers"] = types.SimpleNamespace(
     SentenceTransformer=fakes.FakeSentenceTransformer
 )
+
+# A service that asks an embeddings endpoint for its vectors gets the fake one.
+# Started and named before anything imports the services, so the address can be
+# read at import time or later.
+EMBED_MODEL = "ai/multilingual-e5-base-test"
+_embedding_server = fakes.FakeEmbeddingServer()
+atexit.register(_embedding_server.close)
+os.environ["EMBED_URL"] = _embedding_server.base_url
+os.environ["EMBED_MODEL"] = EMBED_MODEL
 
 # langdetect is random unless seeded.
 from langdetect import DetectorFactory  # noqa: E402
@@ -116,6 +126,18 @@ def query(conn, sql, params=None):
     with conn.cursor() as cur:
         cur.execute(sql, params)
         return cur.fetchall()
+
+
+# --------------------------------------------------------------------------- #
+# Embeddings endpoint
+# --------------------------------------------------------------------------- #
+
+
+@pytest.fixture
+def embedding_server():
+    """The fake embeddings endpoint, with the requests of earlier tests cleared."""
+    _embedding_server.requests.clear()
+    return _embedding_server
 
 
 # --------------------------------------------------------------------------- #

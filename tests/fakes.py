@@ -1,14 +1,19 @@
 """In-memory stand-ins for the services the pipeline talks to.
 
 Only the boundaries are faked: Snapchain's gRPC stream, Kafka, the embedding
-model, OpenAI and Redis. The poller, both consumers, Postgres, Qdrant and the
-FastAPI app are the real code (Postgres is an embedded server, Qdrant runs in
+model (in process, and behind an OpenAI-compatible embeddings endpoint), OpenAI
+and Redis. The poller, both consumers, Postgres, Qdrant and the FastAPI app are
+the real code (Postgres is an embedded server, Qdrant runs in
 its in-process ``:memory:`` mode).
 """
 
+import base64
 import hashlib
+import json
 import re
+import threading
 from collections import namedtuple
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 
@@ -106,31 +111,118 @@ class _FakeConsumer:
 # --------------------------------------------------------------------------- #
 
 
-class FakeSentenceTransformer:
-    """Deterministic bag-of-words embedder with the e5 model's 768 dimensions.
+EMBEDDING_DIM = 768
+
+# e5 models are prompted with these; the fake ignores them, so a service that
+# adds them gets the same vectors as one that does not.
+E5_PREFIXES = ("query: ", "passage: ")
+
+
+def embed_text(text):
+    """Deterministic bag-of-words embedding with the e5 model's 768 dimensions.
 
     Texts that share words get a high cosine similarity, so semantic search
     returns sensible hits without downloading torch or the real model.
     """
+    text = text or ""
+    for prefix in E5_PREFIXES:
+        if text.startswith(prefix):
+            text = text[len(prefix) :]
+            break
+    vec = np.zeros(EMBEDDING_DIM, dtype=np.float32)
+    for word in re.findall(r"\w+", text.lower()):
+        digest = hashlib.md5(word.encode()).digest()
+        vec[int.from_bytes(digest[:4], "little") % EMBEDDING_DIM] += 1.0
+    if not vec.any():
+        vec[0] = 1.0
+    return vec / np.linalg.norm(vec)
 
-    DIM = 768
+
+class FakeSentenceTransformer:
+    """Stands in for ``sentence_transformers.SentenceTransformer``, embedding
+    with ``embed_text``."""
+
+    DIM = EMBEDDING_DIM
 
     def __init__(self, *_, **__):
         pass
 
-    def _embed(self, text):
-        vec = np.zeros(self.DIM, dtype=np.float32)
-        for word in re.findall(r"\w+", (text or "").lower()):
-            digest = hashlib.md5(word.encode()).digest()
-            vec[int.from_bytes(digest[:4], "little") % self.DIM] += 1.0
-        if not vec.any():
-            vec[0] = 1.0
-        return vec / np.linalg.norm(vec)
-
     def encode(self, sentences, **_):
         if isinstance(sentences, str):
-            return self._embed(sentences)
-        return np.stack([self._embed(s) for s in sentences])
+            return embed_text(sentences)
+        return np.stack([embed_text(s) for s in sentences])
+
+
+class FakeEmbeddingServer:
+    """An OpenAI-compatible embeddings endpoint on 127.0.0.1.
+
+    Answers ``POST <base>/embeddings`` with ``embed_text`` vectors, as floats or
+    as base64 (the ``openai`` client asks for base64 by default), and records
+    every request body in ``requests``.
+    """
+
+    def __init__(self):
+        self.requests = []
+        server = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if not self.path.rstrip("/").endswith("/embeddings"):
+                    self.send_error(404)
+                    return
+                server.requests.append(body)
+                self._reply(server.respond(body))
+
+            def _reply(self, payload):
+                data = json.dumps(payload).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *_):
+                pass
+
+        self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
+        self._thread.start()
+        host, port = self._httpd.server_address
+        # Shaped like the base URL Docker Model Runner hands a service.
+        self.base_url = f"http://{host}:{port}/engines/v1/"
+
+    def respond(self, body):
+        texts = body["input"]
+        if isinstance(texts, str):
+            texts = [texts]
+        data = []
+        for i, text in enumerate(texts):
+            vec = embed_text(text)
+            if body.get("encoding_format") == "base64":
+                embedding = base64.b64encode(vec.astype("<f4").tobytes()).decode()
+            else:
+                embedding = vec.tolist()
+            data.append({"object": "embedding", "index": i, "embedding": embedding})
+        return {
+            "object": "list",
+            "data": data,
+            "model": body.get("model"),
+            "usage": {"prompt_tokens": 0, "total_tokens": 0},
+        }
+
+    def inputs(self):
+        """Every text sent for embedding, in order."""
+        texts = []
+        for body in self.requests:
+            texts.extend(
+                [body["input"]] if isinstance(body["input"], str) else body["input"]
+            )
+        return texts
+
+    def close(self):
+        self._httpd.shutdown()
+        self._httpd.server_close()
 
 
 # --------------------------------------------------------------------------- #
