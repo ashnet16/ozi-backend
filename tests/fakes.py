@@ -189,8 +189,9 @@ class FakeEmbeddingServer:
         self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
         self._thread.start()
         host, port = self._httpd.server_address
-        # Shaped like the base URL Docker Model Runner hands a service.
-        self.base_url = f"http://{host}:{port}/engines/v1/"
+        # A base URL with a path and a trailing slash, as OpenAI-compatible
+        # servers give it.
+        self.base_url = f"http://{host}:{port}/v1/"
 
     def respond(self, body):
         texts = body["input"]
