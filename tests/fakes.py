@@ -1,14 +1,19 @@
 """In-memory stand-ins for the services the pipeline talks to.
 
 Only the boundaries are faked: Snapchain's gRPC stream, Kafka, the embedding
-model, OpenAI and Redis. The poller, both consumers, Postgres, Qdrant and the
+model (in process, and behind an OpenAI-compatible embeddings endpoint), OpenAI
+and Redis. The poller, both consumers, Postgres, Qdrant and the
 FastAPI app are the real code (Postgres is an embedded server, Qdrant runs in
 its in-process ``:memory:`` mode).
 """
 
+import base64
 import hashlib
+import json
 import re
+import threading
 from collections import namedtuple
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 
@@ -126,17 +131,101 @@ def embed_text(text):
 
 class FakeSentenceTransformer:
     """Stands in for ``sentence_transformers.SentenceTransformer``, embedding
-    with ``embed_text``."""
+    with ``embed_text``. Counts how many times a service loads it, so tests can
+    tell whether a service still loads the model in its own process."""
 
     DIM = EMBEDDING_DIM
+    loads = 0
 
     def __init__(self, *_, **__):
-        pass
+        type(self).loads += 1
 
     def encode(self, sentences, **_):
         if isinstance(sentences, str):
             return embed_text(sentences)
         return np.stack([embed_text(s) for s in sentences])
+
+
+# e5 models are prompted with these. The fake endpoint drops them, so a service
+# that adds them gets the same vectors as one that does not.
+E5_PREFIXES = ("query: ", "passage: ")
+
+
+def _without_e5_prefix(text):
+    for prefix in E5_PREFIXES:
+        if text.startswith(prefix):
+            return text[len(prefix) :]
+    return text
+
+
+class FakeEmbeddingServer:
+    """An OpenAI-compatible embeddings endpoint on 127.0.0.1.
+
+    Answers ``POST <base_url>embeddings`` with ``embed_text`` vectors, as float
+    lists or as base64 (the ``openai`` client asks for base64 by default), and
+    records every request body in ``requests``.
+    """
+
+    def __init__(self):
+        self.requests = []
+        server = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers["Content-Length"])
+                body = json.loads(self.rfile.read(length))
+                if not self.path.rstrip("/").endswith("/embeddings"):
+                    self.send_error(404)
+                    return
+                server.requests.append(body)
+                data = json.dumps(server.respond(body)).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *_):
+                pass
+
+        self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self._httpd.serve_forever, daemon=True).start()
+        host, port = self._httpd.server_address
+        # A base URL with a path and a trailing slash, as OpenAI-compatible
+        # servers give it.
+        self.base_url = f"http://{host}:{port}/v1/"
+
+    def respond(self, body):
+        data = []
+        for i, text in enumerate(self._as_list(body["input"])):
+            vec = embed_text(_without_e5_prefix(text))
+            if body.get("encoding_format") == "base64":
+                embedding = base64.b64encode(vec.astype("<f4").tobytes()).decode()
+            else:
+                embedding = vec.tolist()
+            data.append({"object": "embedding", "index": i, "embedding": embedding})
+        return {
+            "object": "list",
+            "data": data,
+            "model": body.get("model"),
+            "usage": {"prompt_tokens": 0, "total_tokens": 0},
+        }
+
+    def inputs(self):
+        """Every text sent for embedding, in order."""
+        return [text for body in self.requests for text in self._as_list(body["input"])]
+
+    def models(self):
+        """The model names the requests asked for."""
+        return {body.get("model") for body in self.requests}
+
+    @staticmethod
+    def _as_list(texts):
+        return [texts] if isinstance(texts, str) else list(texts)
+
+    def close(self):
+        self._httpd.shutdown()
+        self._httpd.server_close()
 
 
 # --------------------------------------------------------------------------- #
