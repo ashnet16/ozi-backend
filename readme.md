@@ -420,8 +420,6 @@ Contributions are welcome. Every commit must be signed off under the [Developer 
 
 ## License
 
-Copyright (c) 2025 Ozi Labs LLC.
-
 Ozi is licensed under the [Apache License 2.0](LICENSE) (Apache-2.0). You can use, modify and redistribute it, including in commercial and closed-source products, as long as you keep the copyright and license notices and mark files you changed. The license also grants you a license to any patents contributors hold on their contributions.
 
 Earlier versions remain available under the licenses they were released under: AGPL-3.0-only for the versions just before this change, and the MIT License before that.
